@@ -1,0 +1,63 @@
+{
+  "fill" : {
+    "automatic-gradient" : "display-p3:0.90332,0.72852,0.37769,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.41187,0.67041,0.97266,1.00000",
+              "display-p3:0.16858,0.39600,0.86670,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5000000000000002,
+                "y" : 0
+              },
+              "stop" : {
+                "x" : 1,
+                "y" : 1
+              }
+            }
+          },
+          "image-name" : "DDCatBottom.png",
+          "name" : "DDCatBottom",
+          "position" : {
+            "scale" : 0.42,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "image-name" : "DDCat.png",
+          "name" : "DDCat",
+          "position" : {
+            "scale" : 0.42,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.6
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.2
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}
