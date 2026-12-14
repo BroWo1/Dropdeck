@@ -5,6 +5,7 @@
 //  Created by Will Li on 12/9/26.
 //
 
+import Sparkle
 import SwiftUI
 
 @main
@@ -16,7 +17,7 @@ struct DropdeckApp: App {
         // The only SwiftUI scene is Settings, which also gives us the standard
         // app menu (⌘, and the Edit menu's key equivalents for text fields).
         Settings {
-            SettingsView()
+            SettingsView(updater: appDelegate.updaterController.updater)
         }
     }
 }

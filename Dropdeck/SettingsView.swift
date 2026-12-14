@@ -1,3 +1,5 @@
+import Combine
+import Sparkle
 import SwiftUI
 
 enum SettingsTab: Hashable {
@@ -5,11 +7,12 @@ enum SettingsTab: Hashable {
 }
 
 struct SettingsView: View {
+    let updater: SPUUpdater
     @Bindable private var store = DeckStore.shared
 
     var body: some View {
         TabView(selection: $store.settingsTab) {
-            GeneralSettingsView()
+            GeneralSettingsView(updater: updater)
                 .tag(SettingsTab.general)
                 .tabItem { Label("General", systemImage: "gearshape") }
             CardsSettingsView()
@@ -27,6 +30,7 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettingsView: View {
+    let updater: SPUUpdater
     @AppStorage(DockPolicy.defaultsKey) private var showInDock = DockPolicy.defaultValue
 
     var body: some View {
@@ -37,9 +41,39 @@ private struct GeneralSettingsView: View {
                 Text(KeyCombo.openPanel.displayString)
                     .monospaced()
             }
+            UpdateSettings(updater: updater)
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 180)
+        .frame(width: 460, height: 320)
+    }
+}
+
+private struct UpdateSettings: View {
+    let updater: SPUUpdater
+    @State private var canCheck = false
+    @State private var automaticChecks = false
+    @State private var automaticDownloads = false
+
+    var body: some View {
+        Section("Updates") {
+            LabeledContent("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")") {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!canCheck)
+            }
+            Toggle("Automatically check for updates", isOn: Binding(
+                get: { automaticChecks },
+                set: { updater.automaticallyChecksForUpdates = $0 }
+            ))
+            Toggle("Automatically install updates", isOn: Binding(
+                get: { automaticChecks && automaticDownloads },
+                set: { updater.automaticallyDownloadsUpdates = $0 }
+            ))
+            .disabled(!automaticChecks)
+        }
+        // Sparkle also changes these preferences from its own update dialog.
+        .onReceive(updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+        .onReceive(updater.publisher(for: \.automaticallyChecksForUpdates)) { automaticChecks = $0 }
+        .onReceive(updater.publisher(for: \.automaticallyDownloadsUpdates)) { automaticDownloads = $0 }
     }
 }
 

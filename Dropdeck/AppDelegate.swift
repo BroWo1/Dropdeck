@@ -1,6 +1,10 @@
 import AppKit
+import Sparkle
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let updaterController = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    )
     private var panel: PanelController?
     private var hotKey: GlobalHotKey?
 
@@ -10,9 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        #if DEBUG
-        // Hosting tests must not seed the user's deck or consume their first launch.
+        // Hosted tests must not check for updates or consume the user's first launch.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        updaterController.startUpdater()
+        #if DEBUG
         let forceShow = ProcessInfo.processInfo.arguments.contains("--show-panel")
         #else
         let forceShow = false
