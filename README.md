@@ -28,34 +28,34 @@
 
 ## Cards
 
-### Mini cards
+### Customization
 
-<p align="center">
-  <img src="Assets/mini-cards.png" alt="Network, Show Dock script, Thermal, and Storage mini cards" width="420">
+<p align="left">
+  <img src="Assets/customization.png" alt="The deck editor with Available Cards on the left and the current deck on the right" width="300">
+</p>
+
+Edit the deck to make it your own. 
+
+### File Tray
+
+<p align="left">
+  <img src="Assets/file-tray.png" alt="The File Tray with geisel.png in it and another file being dropped in" width="300">
+</p>
+
+Temporarily hold the files you need to move and drop across apps and desktops. 
+
+### Widgets
+
+<p align="left">
+  <img src="Assets/mini-cards.png" alt="Network, Show Dock script, Thermal, and Storage mini cards" width="300">
 </p>
 
 Group various stats display and action buttons in different layouts and orders. 
 
 ### App Bundles
 
-<p align="center">
-  <img src="Assets/app-bundle.png" alt="The Adobe app bundle open, showing five Adobe apps and an Open All button" width="420">
+<p align="left">
+  <img src="Assets/app-bundle.png" alt="The Adobe app bundle open, showing five Adobe apps and an Open All button" width="300">
 </p>
 
-Group and oranize apps you use together in a bundle view. 
-
-### File Tray
-
-<p align="center">
-  <img src="Assets/file-tray.png" alt="The File Tray with geisel.png in it and another file being dropped in" width="420">
-</p>
-
-Temporarily hold the files you need to move and drop across apps and desktops. 
-
-### Customization
-
-<p align="center">
-  <img src="Assets/customization.png" alt="The deck editor with Available Cards on the left and the current deck on the right" width="640">
-</p>
-
-Edit the deck to make it your own. 
+Group and organize apps you use together in a bundle view. 
