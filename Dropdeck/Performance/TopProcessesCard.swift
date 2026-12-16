@@ -38,7 +38,6 @@ struct TopProcessesCard: DeckCard {
 
     @AppStorage(PerformanceMetric.storageKey) private var metric = PerformanceMetric.cpu
     private var monitor: ProcessMonitor { .shared }
-    private var panel: PanelState { .shared }
 
     var body: some View {
         CardContainer(title: Self.title, symbol: Self.symbol) {
@@ -46,11 +45,6 @@ struct TopProcessesCard: DeckCard {
                 MetricHeader(metric: $metric)
                 TopUsageList(metric: metric)
             }
-        }
-        // Sample only while the panel is open and this card is on screen;
-        // the task is cancelled when either stops being true.
-        .task(id: panel.isOpen) {
-            if panel.isOpen { await monitor.run() }
         }
     }
 }

@@ -13,7 +13,7 @@ Usage: ./Scripts/release.sh [--test] /path/to/Dropdeck.app
             Use an invalid download URL and disposable output.
 
 Options: SPARKLE_BIN (Sparkle tools directory), NOTARY_PROFILE (default
-Dropdeck-Notary), SIGNING_IDENTITY (local Developer ID Application identity).
+Dropdeck-Notary), SIGNING_IDENTITY (override the app signer's fingerprint).
 EOF
 }
 
@@ -53,13 +53,24 @@ else
 fi
 
 codesign --verify --deep --strict "$app"
+mkdir -p "$root/build"
+work=$(mktemp -d "$root/build/.release.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
 if ! $test_mode; then
-    details=$(codesign -dvv "$app" 2>&1)
+    details=$(codesign -dvv --extract-certificates="$work/signer" "$app" 2>&1)
     authority=$(awk -F= '/^Authority=/{print $2; exit}' <<< "$details")
     team=$(awk -F= '/^TeamIdentifier=/{print $2}' <<< "$details")
     [[ $authority == "Developer ID Application: "* && $team == 3TGZ85KSRW ]] ||
         die "Export Dropdeck with the team's Developer ID Application certificate in Xcode."
-    identity=${SIGNING_IDENTITY:-$authority}
+    # Renewed certificates can share a name. codesign accepts the leaf certificate's SHA-1 fingerprint.
+    identity=${SIGNING_IDENTITY:-}
+    if [[ -z $identity ]]; then
+        [[ -s "$work/signer0" ]] || die "Could not extract the exported app's signing certificate."
+        identity=$(shasum -a 1 < "$work/signer0" | awk '{print toupper($1)}')
+        [[ $identity =~ ^[0-9A-F]{40}$ ]] || die "Could not read the signing certificate fingerprint."
+    fi
 fi
 
 for flag in SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do
@@ -85,10 +96,6 @@ key=$("$tools/generate_keys" -p)
     die "The Sparkle Keychain key, exported app and project public keys must match."
 echo "Verified the app and Sparkle signing key."
 
-mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/.release.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
-trap 'exit 1' HUP INT TERM
 xml() { xmllint --nonet --xpath "$1" "$2"; }
 verify_feed() {
     "$tools/sign_update" --verify "$1"
@@ -125,7 +132,8 @@ hdiutil create -quiet -volname Dropdeck -srcfolder "$stage" -format UDZO -fs HFS
 echo "Created Dropdeck.dmg."
 
 if ! $test_mode; then
-    codesign --sign "$identity" --timestamp "$dmg"
+    codesign --sign "$identity" --timestamp "$dmg" ||
+        die "Check 'security find-identity -v -p codesigning' and set SIGNING_IDENTITY to a valid Developer ID Application fingerprint for team $team."
     codesign --verify --strict "$dmg"
     disk_signature=$(codesign -dvv "$dmg" 2>&1)
     [[ $disk_signature == *"Authority=Developer ID Application: "* &&

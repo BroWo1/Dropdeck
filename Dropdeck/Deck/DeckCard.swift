@@ -7,11 +7,13 @@ nonisolated enum CardSize: String {
 /// A group of related cards. Hidden cards are listed by category, with cards
 /// that have none listed last under "Other".
 enum CardCategory: String, CaseIterable {
-    case performance, scripts
+    case performance, files, productivity, scripts
 
     var title: String {
         switch self {
         case .performance: "Performance"
+        case .files: "Files & Drives"
+        case .productivity: "Productivity"
         case .scripts: "Custom Scripts"
         }
     }
@@ -68,16 +70,17 @@ enum CardID: Hashable, Identifiable {
     case appBundles
     case network
     case drives
+    case fileTray
     case script(UUID)
 
     /// Built-ins not in the user's layout appear under Available Cards.
     static let allCases: [CardID] = [
         .topProcesses, .activity, .memoryStatus, .thermalStatus, .batteryStatus, .storageStatus,
-        .nextEvent, .keepAwake, .quickReminder, .appBundles, .network, .drives,
+        .nextEvent, .keepAwake, .quickReminder, .appBundles, .network, .drives, .fileTray,
     ]
 
     static func starterOrder(scriptID: UUID) -> [CardID] {
-        [.activity, .network, .script(scriptID), .keepAwake, .appBundles]
+        [.activity, .network, .script(scriptID), .fileTray, .appBundles]
     }
 
     /// Earlier versions didn't save an order until the user's first edit.
@@ -105,16 +108,21 @@ enum CardID: Hashable, Identifiable {
         case .appBundles: ("appBundles", AppBundlesCard.self)
         case .network: ("network", NetworkCard.self)
         case .drives: ("drives", DrivesCard.self)
+        case .fileTray: ("fileTray", FileTrayCard.self)
         case .script(let id): ("script.\(id.uuidString)", nil)
         }
     }
 
     var title: String { definition.type?.title ?? "Custom Script" }
-    var symbol: String { definition.type?.symbol ?? "applescript" }
+    var symbol: String { definition.type?.symbol ?? CustomScript.defaultSymbol }
     var size: CardSize { definition.type?.size ?? .half }
     var category: CardCategory? {
-        if case .script = self { return .scripts }
-        return definition.type?.category
+        switch self {
+        case .script: .scripts
+        case .fileTray, .drives: .files
+        case .nextEvent, .keepAwake, .appBundles: .productivity
+        default: definition.type?.category
+        }
     }
 
     @ViewBuilder var content: some View {

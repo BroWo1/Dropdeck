@@ -9,7 +9,6 @@ struct NetworkCard: DeckCard {
     static let category: CardCategory? = .performance
 
     private var monitor: NetworkMonitor { .shared }
-    private var panel: PanelState { .shared }
 
     var body: some View {
         CardContainer(title: Self.title, symbol: Self.symbol) {
@@ -40,9 +39,6 @@ struct NetworkCard: DeckCard {
                 }
             }
             Button("Open Network Settings") { NetworkMonitor.openSettings() }
-        }
-        .task(id: panel.isOpen) {
-            if panel.isOpen { await monitor.run() }
         }
     }
 

@@ -10,9 +10,10 @@ nonisolated struct ScriptEntity: AppEntity {
     let id: UUID
     let alias: String
     let name: String
+    var symbol = CustomScript.defaultSymbol
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(alias)", subtitle: "\(name)", image: .init(systemName: "applescript"))
+        DisplayRepresentation(title: "\(alias)", subtitle: "\(name)", image: .init(systemName: symbol))
     }
 }
 
@@ -74,7 +75,8 @@ extension DeckStore {
     var spotlightScripts: [ScriptEntity] {
         scripts.compactMap { script in
             guard script.isSpotlightEnabled, aliasIssue(for: script) == nil else { return nil }
-            return ScriptEntity(id: script.id, alias: script.normalizedAlias, name: script.title)
+            return ScriptEntity(id: script.id, alias: script.normalizedAlias, name: script.title,
+                                symbol: script.displaySymbol)
         }
     }
 
@@ -84,8 +86,7 @@ extension DeckStore {
             throw SpotlightScriptError.unavailable
         }
         guard let task = runner.run(script) else { throw SpotlightScriptError.alreadyRunning }
-        let result = await task.value
-        guard !result.isError else { throw SpotlightScriptError.failed }
-        return result.message
+        guard case .finished(let output) = await task.value else { throw SpotlightScriptError.failed }
+        return output
     }
 }

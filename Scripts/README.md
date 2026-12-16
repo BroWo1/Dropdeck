@@ -12,6 +12,8 @@ xcrun notarytool store-credentials "Dropdeck-Notary"
 
 To use an existing profile, set `NOTARY_PROFILE` to its name. For custom Xcode build locations, set `SPARKLE_BIN` to the directory containing `generate_appcast`, `generate_keys`, and `sign_update`.
 
+The script signs the DMG with the exact certificate used for the exported app, even when several certificates share a name. If that private key is on another Mac, run `security find-identity -v -p codesigning` and set `SIGNING_IDENTITY` to the 40-character fingerprint of a local Developer ID Application identity for the same team.
+
 ## Test locally
 
 ```sh

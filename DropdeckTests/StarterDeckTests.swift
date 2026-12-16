@@ -21,10 +21,10 @@ struct StarterDeckTests {
         #expect(!starter.isConfigured)
         #expect(deck.spotlightScripts.isEmpty)
         #expect(deck.runner.status.isEmpty)
-        #expect(deck.order == [.activity, .network, .script(starter.id), .keepAwake, .appBundles])
+        #expect(deck.order == [.activity, .network, .script(starter.id), .fileTray, .appBundles])
         #expect(deck.order.map(\.size) == [.full, .half, .half, .full, .full])
         #expect(deck.availableCards == [.topProcesses, .memoryStatus, .thermalStatus, .batteryStatus,
-                                        .storageStatus, .nextEvent, .drives])
+                                        .storageStatus, .nextEvent, .keepAwake, .drives])
         #expect(deck.showsCustomizeHint)
         #expect(!AppDelegate.recordFirstLaunch(defaults: defaults))
         let reopened = DeckStore(defaults: defaults)
@@ -42,8 +42,11 @@ struct StarterDeckTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let deck = DeckStore(defaults: defaults)
         let bundles = BundleStore(defaults: defaults)
-        let mute = CustomScript(id: deck.addScript(), name: "Toggle Mute", source: ScriptPreset.mute.source,
-                                alias: "mute")
+        let legacySource = """
+        set wasMuted to output muted of (get volume settings)
+        set volume output muted (not wasMuted)
+        """
+        let mute = CustomScript(id: deck.addScript(), name: "Toggle Mute", source: legacySource, alias: "mute")
         #expect(deck.updateScript(mute))
         defaults.set(mute.id.uuidString, forKey: "deck.starterScriptID")
         let reopened = DeckStore(defaults: defaults)
@@ -69,6 +72,8 @@ struct StarterDeckTests {
         script.source = "return 42"
         #expect(deck.updateScript(script))
         deck.hide(.script(script.id))
+        deck.hide(.fileTray)
+        deck.show(.keepAwake)
         deck.show(.nextEvent)
         for bundle in bundles.bundles { bundles.delete(bundle.id) }
         let reopened = DeckStore(defaults: defaults)

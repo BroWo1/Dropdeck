@@ -5,12 +5,20 @@ import Observation
 /// panel is in edit mode. Shared by the panel and the Settings window.
 @Observable
 final class DeckStore {
-    static let shared = DeckStore()
+    static let shared: DeckStore = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--test-customization") {
+            return DeckStore(defaults: UserDefaults(suiteName: "Dropdeck.UITests.\(UUID())")!)
+        }
+        #endif
+        return DeckStore()
+    }()
 
     /// Shown cards, in display order.
     private(set) var order: [CardID]
     var isEditing = false {
         didSet {
+            if !isEditing { undoOrders.removeAll() }
             if isEditing && showsCustomizeHint {
                 showsCustomizeHint = false
                 defaults.removeObject(forKey: Self.hintKey)
@@ -36,6 +44,22 @@ final class DeckStore {
     /// Quick Reminder is still a placeholder. Keep it out of the picker.
     var availableCards: [CardID] {
         hidden.filter { $0 != .quickReminder }
+    }
+
+    func availableGroups(matching query: String = "") -> [CardGroup] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CardGroup.grouping(availableCards).compactMap { group in
+            var group = group
+            if !term.isEmpty && !group.title.localizedCaseInsensitiveContains(term) {
+                group.cards = group.cards.filter { title(for: $0).localizedCaseInsensitiveContains(term) }
+            }
+            // Keep the five compact status cards together above Top Processes.
+            if let index = group.cards.firstIndex(of: .topProcesses) {
+                group.cards.remove(at: index)
+                group.cards.append(.topProcesses)
+            }
+            return group.cards.isEmpty ? nil : group
+        }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -72,6 +96,7 @@ final class DeckStore {
 
     @discardableResult
     func addScript() -> UUID {
+        rememberOrder()
         let id = UUID()
         scripts.append(CustomScript(id: id))
         order.insert(.script(id), at: 0)
@@ -87,6 +112,11 @@ final class DeckStore {
     func title(for card: CardID) -> String {
         if case .script(let id) = card, let script = script(id) { return script.title }
         return card.title
+    }
+
+    func symbol(for card: CardID) -> String {
+        if case .script(let id) = card, let script = script(id) { return script.displaySymbol }
+        return card.symbol
     }
 
     func editScript(_ id: UUID) {
@@ -117,6 +147,7 @@ final class DeckStore {
     }
 
     func deleteScript(_ id: UUID) {
+        undoOrders.removeAll()
         runner.clear(id)
         scripts.removeAll { $0.id == id }
         order.removeAll { $0 == .script(id) }
@@ -133,6 +164,19 @@ final class DeckStore {
 
     // MARK: Editing
 
+    private var undoOrders: [[CardID]] = []
+    var canUndo: Bool { !undoOrders.isEmpty }
+
+    private func rememberOrder() {
+        if isEditing { undoOrders.append(order) }
+    }
+
+    func undoLayoutChange() {
+        guard let previous = undoOrders.popLast() else { return }
+        order = previous
+        save()
+    }
+
     /// Moves `id` so it ends up at `index` among the other shown cards.
     func move(_ id: CardID, to index: Int) {
         guard let current = order.firstIndex(of: id) else { return }
@@ -140,6 +184,7 @@ final class DeckStore {
         newOrder.remove(at: current)
         newOrder.insert(id, at: min(max(index, 0), newOrder.count))
         guard newOrder != order else { return }
+        rememberOrder()
         order = newOrder
         save()
     }
@@ -151,22 +196,27 @@ final class DeckStore {
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        rememberOrder()
         order.move(fromOffsets: source, toOffset: destination)
         save()
     }
 
     func hide(_ id: CardID) {
+        guard order.contains(id) else { return }
+        rememberOrder()
         order.removeAll { $0 == id }
         save()
     }
 
-    func show(_ id: CardID) {
+    func show(_ id: CardID, at index: Int? = nil) {
         guard cards.contains(id), !order.contains(id) else { return }
-        order.append(id)
+        rememberOrder()
+        order.insert(id, at: min(max(index ?? order.count, 0), order.count))
         save()
     }
 
     func reset(bundles: BundleStore) {
+        undoOrders.removeAll()
         order = CardID.starterOrder(scriptID: starterScriptID())
         save()
         bundles.installStarterBundles()

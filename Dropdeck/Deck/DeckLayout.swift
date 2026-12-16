@@ -13,7 +13,7 @@ enum DeckGeometry {
 
     /// - Parameters:
     ///   - stretchLoneHalves: an unpaired half card fills the row (normal mode)
-    ///     or keeps half width and leaves an empty slot (edit mode).
+    ///     or keeps half width and leaves an empty slot (library).
     ///   - height: the height of card `index` at the given width.
     static func layout(
         sizes: [CardSize],
@@ -63,22 +63,24 @@ enum DeckGeometry {
         current: Int,
         width: CGFloat,
         spacing: CGFloat,
-        tileHeight: CGFloat,
+        draggedHeight: CGFloat,
+        heights: [CGFloat],
         hysteresis: CGFloat = 12
     ) -> Int {
         func distance(at index: Int) -> CGFloat {
             var sizes = rest
             sizes.insert(dragged, at: index)
-            let frame = layout(sizes: sizes, width: width, spacing: spacing, stretchLoneHalves: false) { _, _ in
-                tileHeight
+            let frame = layout(sizes: sizes, width: width, spacing: spacing, stretchLoneHalves: true) { i, _ in
+                if i == index { return draggedHeight }
+                return heights[i < index ? i : i - 1]
             }.frames[index]
             return hypot(frame.midX - center.x, frame.midY - center.y)
         }
 
         // A full card may only land between rows. Inserting it between two
         // halves that share a row would push each half onto a row of its own.
-        let restFrames = layout(sizes: rest, width: width, spacing: spacing, stretchLoneHalves: false) { _, _ in
-            tileHeight
+        let restFrames = layout(sizes: rest, width: width, spacing: spacing, stretchLoneHalves: true) { i, _ in
+            heights[i]
         }.frames
         func isRowBoundary(_ index: Int) -> Bool {
             index == 0 || index == rest.count || restFrames[index].minY != restFrames[index - 1].minY
@@ -99,14 +101,11 @@ enum DeckGeometry {
     }
 }
 
-nonisolated struct CardSizeKey: LayoutValueKey {
-    static let defaultValue = CardSize.full
-}
-
 /// Lays out a flat list of cards using `DeckGeometry`. Because every card
 /// stays a direct child (no per-row containers), reordering animates each
 /// card to its new place, even when it moves to another row.
 struct DeckLayout: Layout {
+    let sizes: [CardSize]
     var spacing: CGFloat
     var stretchLoneHalves: Bool
 
@@ -127,7 +126,7 @@ struct DeckLayout: Layout {
 
     private func geometry(width: CGFloat, subviews: Subviews) -> DeckGeometry.Result {
         DeckGeometry.layout(
-            sizes: subviews.map { $0[CardSizeKey.self] },
+            sizes: subviews.indices.map { sizes.indices.contains($0) ? sizes[$0] : .full },
             width: width,
             spacing: spacing,
             stretchLoneHalves: stretchLoneHalves

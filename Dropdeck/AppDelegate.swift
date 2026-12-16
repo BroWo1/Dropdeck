@@ -14,15 +14,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hosted tests must not check for updates or consume the user's first launch.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        updaterController.startUpdater()
         #if DEBUG
         let forceShow = ProcessInfo.processInfo.arguments.contains("--show-panel")
+        let testingEditor = ProcessInfo.processInfo.arguments.contains("--test-customization")
         #else
         let forceShow = false
+        let testingEditor = false
         #endif
-        let firstLaunch = Self.recordFirstLaunch()
+        // UI tests need the panel, while hosted unit tests need no application services.
+        guard testingEditor || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        if !testingEditor { updaterController.startUpdater() }
+        #if !DEBUG
+        // Keep Xcode's temporary builds out of the user's login items.
+        LaunchAtLogin.shared.applyDefault()
+        #endif
+        let firstLaunch = !testingEditor && Self.recordFirstLaunch()
         if firstLaunch {
             DeckStore.shared.installStarterDeck(bundles: .shared)
         }

@@ -29,7 +29,7 @@ struct DeckGeometryTests {
         #expect(result.emptySlots.isEmpty)
     }
 
-    @Test func loneHalfLeavesEmptySlotInEditMode() {
+    @Test func loneHalfLeavesEmptySlotInLibrary() {
         let result = layout([.full, .half], stretch: false)
         #expect(result.frames[1] == CGRect(x: 0, y: 50, width: 150, height: 40))
         #expect(result.emptySlots == [CGRect(x: 160, y: 50, width: 150, height: 40)])
@@ -49,11 +49,19 @@ struct DeckGeometryTests {
         #expect(result.frames.map(\.height) == [70, 70])
     }
 
+    @Test func insertionUsesMeasuredRowHeights() {
+        let index = DeckGeometry.dropIndex(
+            dragged: .half, rest: [.full, .half, .full], center: CGPoint(x: 235, y: 280),
+            current: 3, width: width, spacing: spacing, draggedHeight: 80, heights: [230, 80, 120]
+        )
+        #expect(index == 2)
+    }
+
     @Test func dropIndexFindsEmptySlotNextToLoneHalf() {
         // Others: [full, half]. Pointer over the empty slot right of the lone half.
         let index = DeckGeometry.dropIndex(
             dragged: .half, rest: [.full, .half], center: CGPoint(x: 235, y: 70),
-            current: 0, width: width, spacing: spacing, tileHeight: 40
+            current: 0, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: 2)
         )
         #expect(index == 2)
     }
@@ -61,7 +69,7 @@ struct DeckGeometryTests {
     @Test func dropIndexMovesFullCardToTop() {
         let index = DeckGeometry.dropIndex(
             dragged: .full, rest: [.full, .full], center: CGPoint(x: 155, y: 15),
-            current: 2, width: width, spacing: spacing, tileHeight: 40
+            current: 2, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: 2)
         )
         #expect(index == 0)
     }
@@ -71,7 +79,7 @@ struct DeckGeometryTests {
         // is slightly nearer slot 1, but not by more than the hysteresis.
         let index = DeckGeometry.dropIndex(
             dragged: .full, rest: [.full], center: CGPoint(x: 155, y: 47),
-            current: 0, width: width, spacing: spacing, tileHeight: 40
+            current: 0, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: 2)
         )
         #expect(index == 0)
     }
@@ -82,7 +90,7 @@ struct DeckGeometryTests {
         // but would split the pair onto two rows; it must land after the pair.
         let index = DeckGeometry.dropIndex(
             dragged: .full, rest: [.half, .half], center: CGPoint(x: 155, y: 70),
-            current: 0, width: width, spacing: spacing, tileHeight: 40
+            current: 0, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: 2)
         )
         #expect(index == 2)
     }
@@ -95,7 +103,7 @@ struct DeckGeometryTests {
         for y in stride(from: 0, through: 200, by: 5) {
             current = DeckGeometry.dropIndex(
                 dragged: .full, rest: rest, center: CGPoint(x: 155, y: CGFloat(y)),
-                current: current, width: width, spacing: spacing, tileHeight: 40
+                current: current, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: rest.count)
             )
             #expect(current != 2, "split the pair at y=\(y)")
         }
@@ -107,7 +115,7 @@ struct DeckGeometryTests {
         // and the displaced half moves to the next row.
         let index = DeckGeometry.dropIndex(
             dragged: .half, rest: [.half, .half], center: CGPoint(x: 235, y: 20),
-            current: 2, width: width, spacing: spacing, tileHeight: 40
+            current: 2, width: width, spacing: spacing, draggedHeight: 40, heights: Array(repeating: 40, count: 2)
         )
         #expect(index == 1)
     }
@@ -122,10 +130,55 @@ struct DeckStoreTests {
         return defaults
     }
 
+    @Test func addAtDropPositionAndUndoArePersistedOncePerChange() {
+        let defaults = freshDefaults()
+        let store = DeckStore(defaults: defaults)
+        let original = store.order
+        store.isEditing = true
+        store.show(.fileTray, at: 1)
+        store.show(.fileTray, at: 0)
+        #expect(store.order[1] == .fileTray)
+        #expect(DeckStore(defaults: defaults).order == store.order)
+        store.move(.fileTray, to: 3)
+        store.undoLayoutChange()
+        #expect(store.order[1] == .fileTray)
+        store.undoLayoutChange()
+        #expect(DeckStore(defaults: defaults).order == original)
+        #expect(!store.canUndo)
+        store.hide(.network)
+        store.isEditing = false
+        #expect(!store.canUndo)
+    }
+
+    @Test func libraryFiltersTitlesAndSectionsAndSkipsPlaceholders() {
+        let store = DeckStore(defaults: freshDefaults())
+        store.hide(.drives)
+        store.hide(.quickReminder)
+        let id = store.addScript()
+        store.hide(.script(id))
+        #expect(store.availableGroups(matching: " FILES ").flatMap(\.cards) == [.drives, .fileTray])
+        #expect(store.availableGroups(matching: "tray").flatMap(\.cards) == [.fileTray])
+        #expect(store.availableGroups(matching: "custom").flatMap(\.cards) == [.script(id)])
+        #expect(store.availableGroups(matching: "Reminder").isEmpty)
+    }
+
     @Test func untouchedLegacyDeckKeepsItsOrder() {
         let store = DeckStore(defaults: freshDefaults())
         #expect(store.order == CardID.legacyOrder)
-        #expect(store.hidden.isEmpty)
+        #expect(store.hidden == [.fileTray])
+    }
+
+    @Test func fileTrayIsOptInForLegacyDecksAndKeepsItsPosition() {
+        let defaults = freshDefaults()
+        let store = DeckStore(defaults: defaults)
+        #expect(store.availableCards.contains(.fileTray))
+        #expect(CardID.fileTray.size == .full)
+        store.show(.fileTray)
+        store.move(.fileTray, to: 0)
+        let reopened = DeckStore(defaults: defaults)
+        #expect(reopened.order == [.fileTray] + CardID.legacyOrder)
+        reopened.hide(.fileTray)
+        #expect(DeckStore(defaults: defaults).order == CardID.legacyOrder)
     }
 
     @Test func moveAndHidePersist() {
@@ -136,7 +189,7 @@ struct DeckStoreTests {
 
         let reloaded = DeckStore(defaults: defaults)
         #expect(reloaded.order == [.appBundles] + CardID.legacyOrder.filter { $0 != .appBundles && $0 != .keepAwake })
-        #expect(reloaded.hidden == [.keepAwake])
+        #expect(reloaded.hidden == [.keepAwake, .fileTray])
     }
 
     @Test func showAppendsToEnd() {
@@ -159,8 +212,10 @@ struct DeckStoreTests {
         defaults.set(["appBundles", "retiredCard", "appBundles"], forKey: "deck.order")
         defaults.set(["keepAwake"], forKey: "deck.hidden")
         let store = DeckStore(defaults: defaults)
-        #expect(store.order == [.appBundles] + CardID.allCases.filter { $0 != .appBundles && $0 != .keepAwake })
-        #expect(store.hidden == [.keepAwake])
+        #expect(store.order == [.appBundles] + CardID.allCases.filter {
+            CardID.legacyOrder.contains($0) && $0 != .appBundles && $0 != .keepAwake
+        })
+        #expect(store.hidden == [.keepAwake, .fileTray])
     }
 
     @Test func savedOrderFromBeforeTheSplitKeepsItsPlace() {
@@ -180,24 +235,50 @@ struct DeckStoreTests {
 
 @MainActor
 struct CardGroupTests {
+    @Test func librarySectionsExpandIndependentlyAndSearchRestoresChoices() {
+        let editor = DeckEditor()
+        let sections = CardCategory.allCases.map(\.rawValue)
+        let performance = CardCategory.performance.rawValue
+        let files = CardCategory.files.rawValue
+        #expect(sections.allSatisfy { editor.isExpanded($0) })
+        editor.toggleSection(files)
+        editor.toggleSection(performance)
+        #expect(!editor.isExpanded(files))
+        #expect(!editor.isExpanded(performance))
+        editor.toggleSection(files)
+        #expect(editor.isExpanded(files))
+        #expect(!editor.isExpanded(performance))
+        editor.query = "a"
+        #expect(sections.allSatisfy { editor.isExpanded($0) })
+        editor.toggleSection(files)
+        #expect(!editor.isExpanded(files))
+        editor.query = ""
+        #expect(editor.isExpanded(files))
+        #expect(!editor.isExpanded(performance))
+        editor.finish()
+        #expect(sections.allSatisfy { editor.isExpanded($0) })
+    }
+
     @Test func performanceCardsShareACategory() {
         let performance: Set<CardID> = [.topProcesses, .activity, .memoryStatus, .thermalStatus, .batteryStatus, .storageStatus, .network]
         #expect(Set(CardID.allCases.filter { $0.category == .performance }) == performance)
-        #expect(CardID.allCases.filter { $0.category == nil } == [.nextEvent, .keepAwake, .quickReminder, .appBundles, .drives])
+        #expect(CardID.allCases.filter { $0.category == nil } == [
+            .quickReminder,
+        ])
     }
 
-    @Test func groupsPerformanceFirstThenOther() {
+    @Test func groupsPerformanceFirstThenProductivity() {
         // Hidden in a mixed order; the grouping sorts by category.
         let groups = CardGroup.grouping([.keepAwake, .batteryStatus, .appBundles, .activity])
         #expect(groups == [
             CardGroup(category: .performance, cards: [.batteryStatus, .activity]),
-            CardGroup(category: nil, cards: [.keepAwake, .appBundles]),
+            CardGroup(category: .productivity, cards: [.keepAwake, .appBundles]),
         ])
-        #expect(groups.map(\.title) == ["Performance", "Other"])
+        #expect(groups.map(\.title) == ["Performance", "Productivity"])
     }
 
     @Test func emptyGroupsAreLeftOut() {
-        #expect(CardGroup.grouping([.nextEvent]) == [CardGroup(category: nil, cards: [.nextEvent])])
+        #expect(CardGroup.grouping([.nextEvent]) == [CardGroup(category: .productivity, cards: [.nextEvent])])
         #expect(CardGroup.grouping([]).isEmpty)
     }
 }

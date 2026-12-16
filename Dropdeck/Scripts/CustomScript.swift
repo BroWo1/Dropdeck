@@ -1,11 +1,14 @@
 import Foundation
 
 nonisolated struct CustomScript: Identifiable, Codable, Equatable, Sendable {
+    static let defaultSymbol = "applescript"
+
     let id: UUID
     var name = ""
     var source = ""
     var alias = ""
     var isSpotlightEnabled = false
+    var symbol = Self.defaultSymbol
 
     var normalizedAlias: String {
         alias.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -41,23 +44,33 @@ extension CustomScript {
         source = try values.decode(String.self, forKey: .source)
         alias = try values.decodeIfPresent(String.self, forKey: .alias) ?? ""
         isSpotlightEnabled = try values.decodeIfPresent(Bool.self, forKey: .isSpotlightEnabled) ?? false
+        symbol = (try? values.decode(String.self, forKey: .symbol)) ?? Self.defaultSymbol
     }
 }
 
 enum ScriptPreset: String, CaseIterable, Identifiable {
     case downloads = "Open Downloads"
-    case mute = "Toggle Mute"
+    case dock = "Show or Hide Dock"
     case date = "Copy Date"
-    case music = "Play or Pause Music"
+    case screenshot = "Open Screenshot Tools"
 
     var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .downloads: "arrow.down.circle"
+        case .dock: "dock.rectangle"
+        case .date: "calendar"
+        case .screenshot: "camera.viewfinder"
+        }
+    }
 
     var suggestedAlias: String {
         switch self {
         case .downloads: "downloads"
-        case .mute: "mute"
+        case .dock: "dock"
         case .date: "date"
-        case .music: "music"
+        case .screenshot: "screenshot"
         }
     }
 
@@ -71,10 +84,14 @@ enum ScriptPreset: String, CaseIterable, Identifiable {
                 activate
             end tell
             """
-        case .mute:
+        case .dock:
             """
-            set wasMuted to output muted of (get volume settings)
-            set volume output muted (not wasMuted)
+            tell application "System Events"
+                set wasAutoHiding to autohide of dock preferences
+                set autohide of dock preferences to not wasAutoHiding
+            end tell
+            if wasAutoHiding then return "Dock always visible"
+            return "Dock auto-hide on"
             """
         case .date:
             """
@@ -82,9 +99,9 @@ enum ScriptPreset: String, CaseIterable, Identifiable {
             set the clipboard to today
             return today
             """
-        case .music:
+        case .screenshot:
             """
-            tell application "Music" to playpause
+            do shell script "/usr/bin/open -b com.apple.screenshot.launcher"
             """
         }
     }

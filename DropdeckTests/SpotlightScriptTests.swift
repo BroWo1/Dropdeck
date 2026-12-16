@@ -15,6 +15,7 @@ struct SpotlightScriptTests {
         let store = DeckStore(defaults: defaults)
         let script = try #require(store.script(id))
         #expect(script.source == "return 42")
+        #expect(script.displaySymbol == "applescript")
         #expect(script.alias.isEmpty)
         #expect(!script.isSpotlightEnabled)
         #expect(store.spotlightScripts.isEmpty)
@@ -83,6 +84,51 @@ struct SpotlightScriptTests {
             try await store.runFromSpotlight(id: selection.id)
         }
         #expect(store.runner.status[replacement.id] == nil)
+    }
+
+    @Test func shortcutsReceiveOnlyTheCompleteReturnValue() async throws {
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DeckStore(defaults: defaults)
+        var script = CustomScript(id: store.addScript(), alias: "text", isSpotlightEnabled: true)
+        let text = String(repeating: "語", count: 5000)
+        script.source = "log \"diagnostic\"\nreturn \"  \(text)  \" & linefeed"
+        #expect(store.updateScript(script))
+        let output = try await store.runFromSpotlight(id: script.id)
+        #expect(output == "  \(text)  \n")
+
+        script.source = "return \"\""
+        #expect(store.updateScript(script))
+        let empty = try await store.runFromSpotlight(id: script.id)
+        #expect(empty.isEmpty)
+        #expect(store.runner.status[script.id]?.message == "Done")
+    }
+
+    @Test func draftRunsShareExclusionButKeepSavedResultsIntact() async throws {
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DeckStore(defaults: defaults)
+        let saved = CustomScript(id: store.addScript(), source: "return 1", alias: "one", isSpotlightEnabled: true)
+        #expect(store.updateScript(saved))
+        _ = try await store.runFromSpotlight(id: saved.id)
+        var draft = saved
+        draft.source = "return 2"
+        let task = try #require(store.runner.run(draft, asDraft: true))
+        #expect(store.runner.draftStatus(for: draft) == .running)
+        #expect(store.runner.status[saved.id] == .finished("1"))
+        await #expect(throws: SpotlightScriptError.alreadyRunning) {
+            try await store.runFromSpotlight(id: saved.id)
+        }
+        var edited = draft
+        edited.source = "return 3"
+        _ = await task.value
+        #expect(!store.runner.isRunning(saved.id))
+        #expect(store.runner.draftStatus(for: draft) == .finished("2"))
+        #expect(store.runner.draftStatus(for: edited) == nil)
+        #expect(store.runner.status[saved.id] == .finished("1"))
+        #expect(store.updateScript(edited))
+        #expect(store.runner.draftStatus(for: draft) == nil)
+        #expect(store.runner.status[saved.id] == nil)
     }
 
     @Test func sharesRunningStateAndReportsFailures() async throws {

@@ -24,7 +24,7 @@ struct ScriptsSettingsView: View {
                             }
                             .lineLimit(1)
                         } icon: {
-                            Image(systemName: "applescript")
+                            Image(systemName: script.displaySymbol)
                         }
                         if drafts[script.id] != nil {
                             Circle().fill(.secondary).frame(width: 6, height: 6)
@@ -43,7 +43,7 @@ struct ScriptsSettingsView: View {
                         deleting = store.selectedScriptID.flatMap(store.script)
                     }
                     .help("Delete Script")
-                    .disabled(store.selectedScriptID == nil || store.selectedScriptID.map { store.runner.status[$0] == .running } == true)
+                    .disabled(store.selectedScriptID.map(store.runner.isRunning) ?? true)
                     Spacer()
                 }
                 .labelStyle(.iconOnly)
@@ -97,16 +97,19 @@ private struct ScriptEditor: View {
     @State private var showingSetup = false
 
     var body: some View {
-        let status = store.runner.status[saved.id]
+        let isDraft = draft != saved
+        let isRunning = store.runner.isRunning(saved.id)
+        let status = isDraft ? store.runner.draftStatus(for: draft) : store.runner.status[saved.id]
         let issue = store.aliasIssue(for: draft)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Name")
+                ScriptSymbolPicker(symbol: $draft.symbol)
                 TextField("Custom Script", text: $draft.name)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Script name")
                 Menu("Choose Preset") {
                     ForEach(ScriptPreset.allCases) { preset in
-                        Button(preset.rawValue) {
+                        Button(preset.rawValue, systemImage: preset.symbol) {
                             if draft.isConfigured { replacement = preset }
                             else { apply(preset) }
                         }
@@ -133,7 +136,7 @@ private struct ScriptEditor: View {
                     HStack {
                         Text("Alias")
                         Text("dd").font(.body.monospaced()).foregroundStyle(.secondary)
-                        TextField("e.g. mute", text: $draft.alias)
+                        TextField("e.g. dock", text: $draft.alias)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .accessibilityLabel("Script alias")
@@ -175,19 +178,18 @@ private struct ScriptEditor: View {
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button("Run", systemImage: "play.fill") { store.runner.run(draft) }
-                    .disabled(!draft.isConfigured || status == .running)
+                Button("Run", systemImage: "play.fill") { store.runner.run(draft, asDraft: isDraft) }
+                    .disabled(!draft.isConfigured || isRunning)
                 Spacer()
                 Button("Revert") { draft = saved }
-                    .disabled(draft == saved)
+                    .disabled(!isDraft)
                 Button("Save") { save(draft) }
                     .keyboardShortcut("s")
                     .buttonStyle(.borderedProminent)
-                    .disabled(draft == saved || status == .running || issue != nil)
+                    .disabled(!isDraft || isRunning || issue != nil)
             }
         }
         .padding(16)
-        .onChange(of: draft.source) { store.runner.clear(saved.id) }
         .alert("Replace this script?", isPresented: Binding(
             get: { replacement != nil },
             set: { if !$0 { replacement = nil } }
@@ -216,6 +218,9 @@ private struct ScriptEditor: View {
 
     private func apply(_ preset: ScriptPreset) {
         var updated = draft
+        if !draft.isConfigured && draft.symbol == CustomScript.defaultSymbol {
+            updated.symbol = preset.symbol
+        }
         updated.name = preset.rawValue
         updated.source = preset.source
         if updated.alias.isEmpty && !store.scripts.contains(where: {

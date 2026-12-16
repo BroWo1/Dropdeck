@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The popover's root: a fixed-width scrolling column of cards with a pinned footer.
+/// The same deck stays mounted as the library unfolds on its leading edge.
 struct DeckPanelView: View {
     let hotKey: KeyCombo
     let onClose: () -> Void
@@ -9,16 +9,61 @@ struct DeckPanelView: View {
     static let maxHeight: CGFloat = 680
 
     @Environment(DeckStore.self) private var store
+    @Environment(DeckEditor.self) private var editor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat = 400
     @State private var footerHeight: CGFloat = 44
 
-    /// Grow with the content, up to the cap or the screen, whichever is smaller.
     private var panelHeight: CGFloat {
-        let screenLimit = (NSScreen.main?.visibleFrame.height ?? 900) - 60
-        return min(contentHeight + footerHeight, Self.maxHeight, screenLimit)
+        if store.isEditing { return editor.height }
+        return min(contentHeight + footerHeight, Self.maxHeight, editor.height)
+    }
+
+    private func sampling(_ card: CardID) -> Bool {
+        PanelState.shared.isOpen && (store.order.contains(card)
+            || (store.isEditing && editor.visiblePreviews.contains(card)))
     }
 
     var body: some View {
+        let wide = store.isEditing && !editor.compact
+        let browsing = store.isEditing && editor.compact && editor.showingLibrary
+        let network = sampling(.network)
+        let processes = sampling(.topProcesses)
+        HStack(spacing: 0) {
+            if wide || browsing {
+                AvailableCardsView()
+                    .frame(width: Self.width)
+                    .padding(.bottom, browsing ? footerHeight : 0)
+                    .overlay(alignment: .trailing) {
+                        if wide { Rectangle().fill(.separator).frame(width: 1) }
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+            }
+            deck(browsing: browsing)
+                .frame(width: Self.width)
+                .offset(x: browsing ? -Self.width : 0)
+        }
+        .frame(width: wide ? Self.width * 2 : Self.width, height: panelHeight, alignment: .topLeading)
+        .clipped()
+        .coordinateSpace(name: DeckEditor.space)
+        .overlay(alignment: .topLeading) {
+            if let lift = editor.drag {
+                Image(nsImage: lift.image)
+                    .resizable()
+                    .frame(width: lift.frame.width, height: lift.frame.height)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .scaleEffect(lift.settling || reduceMotion ? 1 : 1.035)
+                    .shadow(color: .black.opacity(lift.settling ? 0 : 0.24), radius: 10, y: 4)
+                    .offset(x: lift.frame.minX, y: lift.frame.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: network) { if network { await NetworkMonitor.shared.run() } }
+        .task(id: processes) { if processes { await ProcessMonitor.shared.run() } }
+    }
+
+    private func deck(browsing: Bool) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 DeckView()
@@ -27,6 +72,25 @@ struct DeckPanelView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGRect.self) { geometry in
+                var rect = geometry.frame(in: .named(DeckEditor.space))
+                rect.size.height -= geometry.safeAreaInsets.bottom
+                return rect
+            } action: { editor.viewport = $0 }
+            .overlay {
+                if store.isEditing && store.order.isEmpty && editor.previewOrder == nil {
+                    ContentUnavailableView("Your deck is empty", systemImage: "rectangle.stack",
+                                           description: Text("Add a card from Available Cards."))
+                }
+            }
+            .opacity(browsing ? 0 : 1)
+            .allowsHitTesting(!browsing)
+            .accessibilityHidden(browsing)
+            .onChange(of: editor.reveal) { _, card in
+                guard let card else { return }
+                withAnimation(reduceMotion ? nil : DeckEditor.spring) { proxy.scrollTo(card) }
+                editor.reveal = nil
+            }
             .onChange(of: store.scripts.count) { oldCount, newCount in
                 if newCount > oldCount { proxy.scrollTo("deckTop", anchor: .top) }
             }
@@ -35,7 +99,7 @@ struct DeckPanelView: View {
             PanelFooter(hotKey: hotKey, onClose: onClose)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
-        .frame(width: Self.width, height: panelHeight)
+
     }
 }
 
@@ -44,6 +108,7 @@ private struct PanelFooter: View {
     let onClose: () -> Void
 
     @Environment(DeckStore.self) private var store
+    @Environment(DeckEditor.self) private var editor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -67,15 +132,37 @@ private struct PanelFooter: View {
     }
 
     private func setEditing(_ editing: Bool) {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { store.isEditing = editing }
+        if editing { PanelState.shared.isTrayPinned = false }
+        withAnimation(reduceMotion ? nil : DeckEditor.spring) {
+            store.isEditing = editing
+            if !editing { editor.finish() }
+        }
     }
 
     @ViewBuilder
     private var editingControls: some View {
+        if editor.compact {
+            Button(editor.showingLibrary ? "Deck" : "Available") {
+                withAnimation(reduceMotion ? nil : DeckEditor.spring) { editor.showingLibrary.toggle() }
+            }
+            .controlSize(.small)
+        }
         Button("Add Custom Script", systemImage: "plus") {
-            store.addScript()
+            withAnimation(reduceMotion ? nil : DeckEditor.spring) {
+                editor.showingLibrary = false
+                store.addScript()
+            }
         }
         .controlSize(.small)
+        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+
+        Button("Undo") {
+            withAnimation(reduceMotion ? nil : DeckEditor.spring) { store.undoLayoutChange() }
+        }
+        .buttonStyle(.borderless)
+        .disabled(!store.canUndo)
 
         Spacer()
 

@@ -22,14 +22,14 @@ struct CustomScriptCard: View {
                     store.openScriptSettings(id)
                 }
             } label: {
-                CardContainer(title: script.title, symbol: "applescript") {
+                CardContainer(title: script.title, symbol: script.displaySymbol) {
                     if !script.isConfigured {
                         Label("Set Up Script…", systemImage: "plus.circle")
                             .foregroundStyle(.tint)
                     } else if status == .running {
                         Label("Running…", systemImage: "hourglass")
                     } else if let status {
-                        Label(status.isError ? "Run Failed" : status.message,
+                        Label(status.isError ? "Run Failed" : status.cardPreview,
                               systemImage: status.isError ? "exclamationmark.triangle" : "checkmark.circle")
                             .foregroundStyle(status.isError ? Color.orange : Color.secondary)
                             .lineLimit(2)
@@ -42,8 +42,8 @@ struct CustomScriptCard: View {
                 .contentShape(.rect(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .disabled(status == .running)
-            .help(status?.message ?? (script.isConfigured ? "Run \(script.title). Right-click to edit." : "Set up in Settings"))
+            .disabled(script.isConfigured && store.runner.isRunning(id))
+            .help(status?.cardPreview ?? (script.isConfigured ? "Run \(script.title). Right-click to edit." : "Set up in Settings"))
             .contextMenu {
                 Button("Edit Script…") { store.openScriptSettings(id) }
             }

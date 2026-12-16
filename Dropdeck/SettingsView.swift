@@ -1,4 +1,5 @@
 import Combine
+import ServiceManagement
 import Sparkle
 import SwiftUI
 
@@ -31,10 +32,23 @@ struct SettingsView: View {
 
 private struct GeneralSettingsView: View {
     let updater: SPUUpdater
+    private let login = LaunchAtLogin.shared
     @AppStorage(DockPolicy.defaultsKey) private var showInDock = DockPolicy.defaultValue
 
     var body: some View {
         Form {
+            Toggle("Launch at Login", isOn: Binding(
+                get: { login.status == .enabled },
+                set: { login.setEnabled($0) }
+            ))
+            .disabled(login.status == .requiresApproval)
+            if login.status == .requiresApproval {
+                Button("Allow Dropdeck in Login Items…") {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            } else if let error = login.errorMessage {
+                Text(error).font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Show in Dock", isOn: $showInDock)
                 .onChange(of: showInDock) { DockPolicy.apply() }
             LabeledContent("Open Dropdeck") {
@@ -44,7 +58,11 @@ private struct GeneralSettingsView: View {
             UpdateSettings(updater: updater)
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 320)
+        .frame(width: 460, height: 390)
+        .onAppear { login.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            login.refresh()
+        }
     }
 }
 
@@ -91,7 +109,7 @@ private struct CardsSettingsView: View {
                     }
                     .onMove { store.move(fromOffsets: $0, toOffset: $1) }
                 }
-                let availableGroups = CardGroup.grouping(store.availableCards)
+                let availableGroups = store.availableGroups()
                 ForEach(availableGroups) { group in
                     Section(availableGroups.count > 1 || group.category != nil ? "Available Cards · \(group.title)" : "Available Cards") {
                         ForEach(group.cards) { id in
@@ -120,7 +138,7 @@ private struct CardRow: View {
 
     var body: some View {
         HStack {
-            Label(store.title(for: id), systemImage: id.symbol)
+            Label(store.title(for: id), systemImage: store.symbol(for: id))
             Spacer()
             if case .script(let scriptID) = id {
                 Button("Edit…") { store.editScript(scriptID) }
