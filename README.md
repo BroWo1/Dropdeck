@@ -31,7 +31,7 @@
 ### Customization
 
 <p align="left">
-  <img src="Assets/customization.png" alt="The deck editor with Available Cards on the left and the current deck on the right" width="300">
+  <img src="Assets/customization.png" alt="The deck editor with Available Cards on the left and the current deck on the right" width="400">
 </p>
 
 Edit the deck to make it your own. 
@@ -59,3 +59,7 @@ Group various stats display and action buttons in different layouts and orders.
 </p>
 
 Group and organize apps you use together in a bundle view. 
+
+## License
+
+Dropdeck is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
